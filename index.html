@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>FEN – Factual Expert Network</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body{font-family:Arial;background:#f4f6f9;margin:0;padding:0;}
+header{background:#1f3c88;color:white;padding:20px;text-align:center;}
+header img{height:45px;display:block;margin:auto;margin-bottom:10px;}
+.hero{background:white;padding:30px;text-align:center;border-bottom:1px solid #eee;}
+.container{max-width:1100px;margin:auto;padding:20px;}
+.search-bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;}
+input,select{padding:10px;border-radius:5px;border:1px solid #ccc;}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:20px;}
+.card{background:white;border-radius:8px;padding:15px;box-shadow:0 2px 10px rgba(0,0,0,0.08);transition:0.2s;}
+.card:hover{transform:translateY(-4px);box-shadow:0 5px 18px rgba(0,0,0,0.15);}
+.card h3{margin:0 0 5px;}
+.badge{display:inline-block;padding:4px 8px;border-radius:4px;font-size:12px;margin-bottom:8px;}
+.hot{background:#ffd6d6;}
+button{padding:8px 12px;border:none;border-radius:5px;background:#1f3c88;color:white;cursor:pointer;margin-top:5px;}
+button:hover{background:#162e6e;}
+.shortlist{position:fixed;bottom:0;left:0;width:100%;background:white;border-top:2px solid #ddd;padding:10px;}
+.shortlist h4{margin:5px 0;}
+footer{margin-top:60px;padding:20px;text-align:center;background:#1f3c88;color:white;}
+.modal{display:none;position:fixed;z-index:999;left:0;top:0;width:100%;height:100%;background:rgba(0,0,0,0.6);}
+.modal-content{background:white;margin:8% auto;padding:25px;width:420px;border-radius:8px;}
+.close{float:right;font-size:20px;cursor:pointer;}
+</style>
+
+<!-- PapaParse for CSV parsing -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+</head>
+<body>
+
+<header>
+<img src="factual-insights-logo.png">
+<h1>FEN – Factual Expert Network</h1>
+<p>Curated industry experts by Factual Insights</p>
+</header>
+
+<div class="hero">
+<h2>Find the Right Industry Expert</h2>
+<p>Search curated experts across Automobile, BFSI, Retail and QSR sectors</p>
+</div>
+
+<div class="container">
+<div class="search-bar">
+<input type="text" id="search" placeholder="Search expert, company or topic" onkeyup="filterExperts()">
+<select id="industry" onchange="filterExperts()"><option value="">Industry</option></select>
+<select id="city" onchange="filterExperts()"><option value="">City</option></select>
+<select id="lead" onchange="filterExperts()">
+<option value="">Lead Type</option>
+<option>Hot Lead</option>
+<option>Warm Lead</option>
+<option>Cold Lead</option>
+<option>Previously Called</option>
+</select>
+</div>
+
+<div class="cards" id="expertCards"></div>
+</div>
+
+<div class="shortlist">
+<h4>Selected Experts</h4>
+<ul id="selectedList"></ul>
+<button onclick="sendWhatsApp()">Send via WhatsApp</button>
+</div>
+
+<footer>
+Factual Insights – Expert Network Platform
+</footer>
+
+<!-- Expert Profile Modal -->
+<div id="profileModal" class="modal">
+<div class="modal-content">
+<span class="close" onclick="closeProfile()">&times;</span>
+<h2 id="pname"></h2>
+<p id="prole"></p>
+<p><b>Company:</b> <span id="pcompany"></span></p>
+<p><b>Industry:</b> <span id="pindustry"></span></p>
+<p><b>City:</b> <span id="pcity"></span></p>
+<p><b>Expertise:</b> <span id="ptags"></span></p>
+<p><b>Experience:</b> <span id="pexp"></span> years</p>
+<button id="selectBtn">Select Expert</button>
+</div>
+</div>
+
+<script>
+const sheetURL = "https://docs.google.com/spreadsheets/d/19-CnFokLQHWozzve548aYneGU-NnzDQw/export?format=csv";
+
+let experts = [];
+let selectedExperts = [];
+let currentExpert = null;
+
+function populateDropdowns() {
+    const industrySet = new Set();
+    const citySet = new Set();
+    experts.forEach(e => {
+        if(e.industry) industrySet.add(e.industry);
+        if(e.city) citySet.add(e.city);
+    });
+    const industrySelect = document.getElementById("industry");
+    const citySelect = document.getElementById("city");
+    industrySelect.innerHTML = '<option value="">Industry</option>';
+    citySelect.innerHTML = '<option value="">City</option>';
+    industrySet.forEach(ind => { let opt = document.createElement("option"); opt.value=ind; opt.text=ind; industrySelect.add(opt); });
+    citySet.forEach(city => { let opt = document.createElement("option"); opt.value=city; opt.text=city; citySelect.add(opt); });
+}
+
+function loadExperts() {
+    Papa.parse(sheetURL, {
+        download: true,
+        header: true,
+        skipEmptyLines: true,
+        complete: function(results) {
+            experts = results.data;
+            displayExperts(experts);
+            populateDropdowns();
+        }
+    });
+}
+
+function displayExperts(list) {
+    const container = document.getElementById("expertCards");
+    container.innerHTML = "";
+    list.forEach(e => {
+        let badge = e.lead === "Hot Lead" ? '<span class="badge hot">Hot Lead</span>' : '';
+        container.innerHTML += `
+        <div class="card">
+        ${badge}
+        <h3>${e.name}</h3>
+        <p>${e.role} – ${e.company}</p>
+        <p><b>Industry:</b> ${e.industry}</p>
+        <p><b>City:</b> ${e.city}</p>
+        <button onclick="viewProfile('${e.id}')">View Profile</button>
+        </div>
+        `;
+    });
+}
+
+function viewProfile(id) {
+    const e = experts.find(x => x.id === id);
+    currentExpert = e;
+    document.getElementById("pname").innerText = e.name;
+    document.getElementById("prole").innerText = e.role;
+    document.getElementById("pcompany").innerText = e.company;
+    document.getElementById("pindustry").innerText = e.industry;
+    document.getElementById("pcity").innerText = e.city;
+    document.getElementById("ptags").innerText = e.tags;
+    document.getElementById("pexp").innerText = e.exp;
+    const entry = `${e.name} – ${e.company} – ${e.city}`;
+    const btn = document.getElementById("selectBtn");
+    btn.innerText = selectedExperts.includes(entry) ? "Unselect Expert" : "Select Expert";
+    btn.onclick = function(){ toggleExpert(entry); };
+    document.getElementById("profileModal").style.display = "block";
+}
+
+function closeProfile() { document.getElementById("profileModal").style.display = "none"; }
+
+function toggleExpert(entry){
+    if(selectedExperts.includes(entry)){ selectedExperts = selectedExperts.filter(e => e !== entry); }
+    else { selectedExperts.push(entry); }
+    updateShortlist();
+    closeProfile();
+}
+
+function updateShortlist(){
+    const list = document.getElementById("selectedList");
+    list.innerHTML = "";
+    selectedExperts.forEach(e => { list.innerHTML += `<li>${e}</li>`; });
+}
+
+function filterExperts(){
+    let s = document.getElementById("search").value.toLowerCase();
+    let i = document.getElementById("industry").value;
+    let c = document.getElementById("city").value;
+    let l = document.getElementById("lead").value;
+    let filtered = experts.filter(e =>
+        (!s || e.name.toLowerCase().includes(s) || (e.tags && e.tags.toLowerCase().includes(s)) || (e.company && e.company.toLowerCase().includes(s))) &&
+        (!i || e.industry === i) &&
+        (!c || e.city === c) &&
+        (!l || e.lead === l)
+    );
+    displayExperts(filtered);
+}
+
+function sendWhatsApp(){
+    if(selectedExperts.length===0){ alert("Please select at least one expert"); return; }
+    let message="Hello Mitesh,%0A%0AI would like to connect with the following experts from FEN:%0A%0A";
+    selectedExperts.forEach((e,i)=>{ message+=`${i+1}. ${e}%0A`; });
+    message+="%0APlease help arrange expert calls.%0A%0AThanks";
+    let phone="919920222330";
+    window.open(`https://wa.me/${phone}?text=${message}`);
+}
+
+loadExperts();
+</script>
+</body>
+</html>
